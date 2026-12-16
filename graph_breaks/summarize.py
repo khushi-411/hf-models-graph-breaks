@@ -43,10 +43,15 @@ def load_known_issues() -> list[dict]:
 def _normalize(path: str) -> str:
     """Older results kept absolute stdlib paths; show them as python/<module>.py.
     trust_remote_code modules live in the HF modules cache under a revision hash; show them as
-    hub/<org>/<repo>/<file>.py so known_issues.yaml can match them across users and revisions."""
+    hub/<org>/<repo>/<file>.py so known_issues.yaml can match them across users and revisions.
+    `kernels` hub kernels likewise become kernels/<org>/<repo>/<file>.py."""
     m = re.match(r"^.*/transformers_modules/([^/]+)/([^/]+)/(?:[0-9a-f]{7,40}/)?(.+)$", path)
     if m:
         return f"hub/{m.group(1)}/{m.group(2).replace('_hyphen_', '-').replace('_dot_', '.')}/{m.group(3)}"
+    # `kernels` hub kernels: .../hub/kernels--<org>--<repo>/snapshots/<rev>/build/<variant>/<file> -> kernels/<org>/<repo>/<file>
+    m = re.match(r"^.*/kernels--([^/]+?)--([^/]+)/snapshots/[0-9a-f]+/build/[^/]+/(.+)$", path)
+    if m:
+        return f"kernels/{m.group(1)}/{m.group(2)}/{m.group(3)}"
     return re.sub(r"^.*/lib/python3\.\d+/", "python/", path)
 
 
@@ -99,11 +104,17 @@ def main(argv=None) -> None:
     import argparse
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--device", default="cpu", help="cpu (results/ -> SUMMARY.md) or cuda (results_cuda/ -> SUMMARY_CUDA.md)")
+    p.add_argument("--results-dir", default=None, help="summarize this results folder instead (e.g. results_fulldepth)")
+    p.add_argument("--out", default=None, help="summary file to write (default SUMMARY.md / SUMMARY_CUDA.md)")
     args = p.parse_args(argv)
     global RESULTS_DIR, SUMMARY
     if args.device.startswith("cuda"):
         RESULTS_DIR = ROOT / "results_cuda"
         SUMMARY = ROOT / "SUMMARY_CUDA.md"
+    if args.results_dir:
+        RESULTS_DIR = (ROOT / args.results_dir).resolve()
+    if args.out:
+        SUMMARY = (ROOT / args.out).resolve()
 
     issues = load_known_issues()
     rows, envs = [], set()
